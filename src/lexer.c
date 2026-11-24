@@ -526,3 +526,275 @@ static Token lexer_invalid_quoted_token(
         lexer, TOK_INVALID, start, line, column
     );
 }
+/*
+ * Produce and return the next token from the source.
+ */
+static Token lexer_next_token(Lexer *lexer)
+{
+    /* Skip whitespace and comments before reading a token. */
+    lexer_skip_ignored(lexer);
+
+    /* Save the starting position of the next token. */
+    size_t start = lexer->position;
+    int line = lexer->line;
+    int column = lexer->column;
+
+    /* Return an EOF token if the end of the source is reached. */
+    if (start >= lexer->source->length) {
+        return lexer_make_token(
+            lexer, TOK_EOF, start, line, column
+        );
+    }
+
+    /* Read the current character. */
+    char current = lexer->source->content[start];
+
+    /*
+     * Treat an embedded null byte as an invalid token.
+     * This also prevents regex matching from stopping
+     * unexpectedly at a null byte.
+     */
+    if (current == '\0') {
+        lexer_advance(lexer, 1);
+
+        return lexer_make_token(
+            lexer, TOK_INVALID, start, line, column
+        );
+    }
+
+    /*
+     * Check for an unterminated block comment.
+     * A block comment starts with slash-star.
+     */
+    if (current == '/' &&
+        start + 1 < lexer->source->length &&
+        lexer->source->content[start + 1] == '*') {
+
+        size_t length = 0;
+
+        /*
+         * If no complete block comment is matched,
+         * consume the remaining source as an invalid token.
+         */
+        if (!lexer_match(lexer, REGEX_BLOCK_COMMENT, &length)) {
+
+            lexer_advance(
+                lexer,
+                lexer->source->length - lexer->position
+            );
+
+            return lexer_make_token(
+                lexer, TOK_INVALID, start, line, column
+            );
+        }
+    }
+
+    /*
+     * Check string and character literals.
+     * If a quoted literal is incomplete or invalid,
+     * consume it and return an invalid token.
+     */
+    if (current == '"' || current == '\'') {
+
+        size_t length = 0;
+
+        /* Select the appropriate regular expression. */
+        RegexType type = current == '"'
+            ? REGEX_STRING
+            : REGEX_CHARACTER;
+
+        /* Check whether the quoted literal is valid. */
+        if (!lexer_match(lexer, type, &length)) {
+
+            return lexer_invalid_quoted_token(
+                lexer, current, start, line, column
+            );
+        }
+    }
+
+    /*
+     * Try to match an identifier, integer,
+     * string, or character literal.
+     */
+    RegexType regex_type;
+    size_t length = 0;
+
+    if (lexer_find_longest_match(
+            lexer, &regex_type, &length)) {
+
+        /* Store the resulting token type. */
+        TokenType type;
+
+        /*
+         * Determine the token type based on
+         * the regular expression that matched.
+         */
+        switch (regex_type) {
+
+            /* Identifier or reserved keyword. */
+            case REGEX_IDENTIFIER:
+
+                /* Reject identifiers longer than 256 characters. */
+                if (length > 256) {
+                    type = TOK_INVALID;
+                } else {
+
+                    /* Check whether the identifier is a keyword. */
+                    type = lexer_get_keyword_type(
+                        lexer->source->content + start,
+                        length
+                    );
+                }
+
+                break;
+
+            /* Integer literal. */
+            case REGEX_INTEGER:
+
+                /*
+                 * Check whether the integer value
+                 * is within the supported magnitude.
+                 */
+                type = lexer_valid_integer(
+                    lexer->source->content + start,
+                    length
+                ) ? TOK_INT_LITERAL : TOK_INVALID;
+
+                break;
+
+            /* String literal. */
+            case REGEX_STRING: {
+                size_t decoded_length = 0;
+
+                /*
+                 * Check the decoded string length.
+                 * Reject strings longer than 256 characters.
+                 */
+                type = lexer_string_length(
+                    lexer->source->content + start,
+                    length,
+                    &decoded_length
+                ) ? TOK_STRING_LITERAL : TOK_INVALID;
+
+                break;
+            }
+
+            /* Character literal. */
+            case REGEX_CHARACTER:
+
+                /* Check whether the character literal is valid. */
+                type = lexer_valid_character(
+                    lexer->source->content + start,
+                    length
+                ) ? TOK_CHAR_LITERAL : TOK_INVALID;
+
+                break;
+
+            /* Handle unexpected regex types. */
+            default:
+                type = TOK_INVALID;
+                break;
+        }
+
+        /* Advance past the matched literal or identifier. */
+        lexer_advance(lexer, length);
+
+        /* Create and return the recognized token. */
+        return lexer_make_token(
+            lexer, type, start, line, column
+        );
+    }
+
+    /*
+     * If no literal or identifier matched,
+     * try to match an operator or punctuation symbol.
+     */
+    TokenType operator_type;
+    size_t operator_length = 0;
+
+    if (lexer_match_operator(
+            lexer, &operator_type, &operator_length)) {
+
+        /* Advance past the matched operator or symbol. */
+        lexer_advance(lexer, operator_length);
+
+        /* Create and return the operator token. */
+        return lexer_make_token(
+            lexer, operator_type, start, line, column
+        );
+    }
+
+    /*
+     * If no valid token was found,
+     * consume one character and return an invalid token.
+     */
+    lexer_advance(lexer, 1);
+
+    return lexer_make_token(
+        lexer, TOK_INVALID, start, line, column
+    );
+}
+
+/*
+ * Tokenize the entire source file.
+ * Store all generated tokens in the given TokenArray.
+ */
+int lexer_tokenize(
+    const SourceFile *source,
+    TokenArray *tokens
+)
+{
+    /* Create and initialize the Lexer structure. */
+    Lexer lexer = {0};
+
+    /* Set the source file and destination token array. */
+    lexer.source = source;
+    lexer.tokens = tokens;
+
+    /* Initialize the starting position. */
+    lexer.position = 0;
+    lexer.line = 1;
+    lexer.column = 1;
+
+    /*
+     * Compile all regular expressions used by the Lexer.
+     * Stop if initialization fails.
+     */
+    if (!lexer_regex_init(lexer.regexes)) {
+        return 0;
+    }
+
+    /*
+     * Read tokens until the end of the source file.
+     */
+    while (1) {
+
+        /* Produce the next token. */
+        Token token = lexer_next_token(&lexer);
+
+        /*
+         * Add the token to the destination array.
+         * Stop if memory allocation or insertion fails.
+         */
+        if (!token_array_add(tokens, token)) {
+
+            /* Release the compiled regular expressions. */
+            lexer_regex_free(lexer.regexes);
+
+            return 0;
+        }
+
+        /*
+         * Stop after adding the EOF token.
+         * The EOF token is also stored in the array.
+         */
+        if (token.type == TOK_EOF) {
+            break;
+        }
+    }
+
+    /* Release all compiled regular expressions. */
+    lexer_regex_free(lexer.regexes);
+
+    return 1;
+}
