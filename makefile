@@ -13,7 +13,7 @@ CFLAGS = -Wall -Wextra -std=c11 -Iinclude
 LFLAGS = -LC:/msys64/ucrt64/lib -lgnurx
 
 # source files
-SOURCES = src/main.c src/source.c
+SOURCES = src/main.c src/source.c src/token.c
 
 # executable file
 TARGET = compiler.exe
