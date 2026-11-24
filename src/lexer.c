@@ -181,7 +181,7 @@ static int lexer_valid_integer(
 )
 {
     /* Maximum allowed integer magnitude. */
-    const unsigned long long limit = 9223372036854775808ULL;
+    const unsigned long long limit = 9223372036854775807ULL;
 
     /* Accumulate the integer value digit by digit. */
     unsigned long long value = 0;

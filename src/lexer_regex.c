@@ -52,7 +52,7 @@ static const char *patterns[REGEX_COUNT] = {
 
     /*
      * Block comment:
-     * Starts with /* and ends with * /.
+     * Starts with a slash followed by an asterisk.
      * Allows any content between the delimiters.
      */
     [REGEX_BLOCK_COMMENT] = "/\\*([^*]|\\*+[^*/])*\\*+/"

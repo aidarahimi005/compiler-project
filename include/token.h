@@ -85,6 +85,7 @@ typedef struct {
 
 void token_array_init(TokenArray *array);
 int token_array_add(TokenArray *array, Token token);
+const char *token_type_name(TokenType type);
 void token_array_free(TokenArray *array);
 
 #endif

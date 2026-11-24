@@ -13,7 +13,7 @@ CFLAGS = -Wall -Wextra -std=c11 -Iinclude
 LFLAGS = -LC:/msys64/ucrt64/lib -lgnurx
 
 # source files
-SOURCES = src/main.c src/source.c src/token.c
+SOURCES = src/main.c src/source.c src/token.c src/lexer.c src/lexer_regex.c
 
 # executable file
 TARGET = compiler.exe
@@ -27,7 +27,6 @@ $(TARGET): $(SOURCES)
 
 # remove generated executable
 clean:
-	rm -f $(TARGET)
-
+	del /Q $(TARGET) 2>NUL
 .PHONY: all clean
 

@@ -1,0 +1,30 @@
+// Keywords
+array boolean char else false for function if
+integer print return string true void while
+
+// Identifiers
+x counter my_variable _value variable123
+
+// Integer literals
+0 1 42 123456
+
+// String literals
+"hello"
+"Hello, world!"
+"line\nbreak"
+
+// Character literals
+'a' 'Z' '0' '\n'
+
+// Operators
+++ -- <= >= == != && || ^
+* / % + - < > ! =
+
+// Punctuation
+( ) [ ] { } ; , :
+
+// Comments
+// This is a line comment
+
+/* This is a
+   block comment */
